@@ -12,8 +12,14 @@ necessary for an existing integration.
 - `AccountBalance` has four new optional fields, present only for USDL accounts: `lusdc`,
   `usdcPendingConversion`, `settlementAsset` and `settlementAssetId`.
 - USDC accounts get the same response as before.
-- `POST /orders` answers `409 account_migration_in_progress` with `Retry-After: 30` while the
-  account moves to USDL (less than a minute). Retry the same request after that time.
+- `POST /orders` and `account.withdraw()` answer `409 account_migration_in_progress` with
+  `Retry-After: 30` while the account moves to USDL. The move is short for most accounts and can
+  take up to 20 minutes for an account with a payment or pool operation in progress. The request
+  moved no funds: send it again later with the same idempotency key. The SDK does not retry a 409
+  by itself.
+- Orders and trades of a USDL account have `paymentCurrency: 'lusdc'`.
+- A pool ID from before the current (`pmmVersion: 'v2'`) pools answers `404 pool_not_found` for a
+  USDL account. Get the current pool with `amm.listPools({ propertyId })`.
 
 ## 0.12.0
 
