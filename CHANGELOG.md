@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.12.1
+
+### Balance for USDL accounts
+
+Requires the matching backend release. No call signature changed, and no code change is
+necessary for an existing integration.
+
+- `account.getBalance()`: for an account that settles in USDL, `usdc` is now the USDL cash
+  the account can spend. Before, it was the USDC in the wallet, which is 0 for these accounts.
+- `AccountBalance` has four new optional fields, present only for USDL accounts: `lusdc`,
+  `usdcPendingConversion`, `settlementAsset` and `settlementAssetId`.
+- USDC accounts get the same response as before.
+- `POST /orders` and `account.withdraw()` answer `409 account_migration_in_progress` with
+  `Retry-After: 30` while the account moves to USDL. The move is short for most accounts and can
+  take up to 20 minutes for an account with a payment or pool operation in progress. The request
+  moved no funds: send it again later with the same idempotency key. The SDK does not retry a 409
+  by itself.
+- Orders and trades of a USDL account have `paymentCurrency: 'lusdc'`.
+- A pool ID from before the current (`pmmVersion: 'v2'`) pools answers `404 pool_not_found` for a
+  USDL account. Get the current pool with `amm.listPools({ propertyId })`.
+
 ## 0.12.0
 
 ### Current pools for USDC accounts, market quote (ENG-10967)

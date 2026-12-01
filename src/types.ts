@@ -502,8 +502,19 @@ export interface ListOrdersResponse {
 
 export interface AccountBalance {
   userId: string;
-  /** Available USDC balance in USD */
+  /**
+   * Cash that the account can spend on orders, in USD. For an account that settles in USDL
+   * this is its USDL balance, so code that sizes orders from `usdc` needs no change.
+   */
   usdc: number;
+  /** USDL accounts only: the USDL balance in USD (the same amount as `usdc`). */
+  lusdc?: number;
+  /** USDL accounts only: USDC in the wallet that is not converted to USDL yet. It cannot be spent yet. */
+  usdcPendingConversion?: number;
+  /** USDL accounts only: `'LUSDC'`, the protocol name of USDL. Absent for a USDC account. */
+  settlementAsset?: 'LUSDC';
+  /** USDL accounts only: the Algorand asset ID of USDL. */
+  settlementAssetId?: number;
   /** Available ALGO balance */
   algo: number;
   /** Accumulated rental income balance in USD */

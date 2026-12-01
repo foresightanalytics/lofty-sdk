@@ -46,9 +46,9 @@ const { orderbook } = await lofty.properties.getOrderBook('prop_123');
 console.log('Best bid:', orderbook.bids[0]?.price);
 console.log('Best ask:', orderbook.asks[0]?.price);
 
-// Check your USDC balance
+// Check your cash balance. `usdc` is the cash you can spend, also for an account that settles in USDL.
 const { usdc } = await lofty.account.getBalance();
-console.log(`Available: $${usdc.toFixed(2)} USDC`);
+console.log(`Available: $${usdc.toFixed(2)}`);
 
 // Place a limit buy order
 const { orderId } = await lofty.orders.create({
@@ -562,7 +562,11 @@ const { usdc, algo, rentBalance, giftBalance } = await lofty.account.getBalance(
 
 | Field | Description |
 |-------|-------------|
-| `usdc` | Available USDC (USD) |
+| `usdc` | Cash you can spend (USD). USDC for a USDC account, USDL for a USDL account. |
+| `lusdc` | USDL accounts only: the same value as `usdc` |
+| `usdcPendingConversion` | USDL accounts only: USDC in the wallet that waits for conversion to USDL |
+| `settlementAsset` | USDL accounts only: `'LUSDC'` |
+| `settlementAssetId` | USDL accounts only: the asset ID of USDL |
 | `algo` | Available ALGO |
 | `rentBalance` | Accumulated rental income (USD) |
 | `giftBalance` | Gift certificate balance (USD) |
