@@ -29,7 +29,8 @@ export class AccountResource {
   constructor(private readonly client: LoftyClient) {}
 
   /**
-   * Get your account balances: USDC, ALGO, rental income, and gift certificates.
+   * Get your account balances: cash (USDC, or USDL for a USDL account), ALGO, rental income,
+   * and gift certificates.
    */
   async getBalance(): Promise<AccountBalance> {
     return this.client._request<AccountBalance>('GET', '/public/v1/account/balance');

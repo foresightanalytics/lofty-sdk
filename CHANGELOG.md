@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.1
+
+### Balance for USDL accounts
+
+Requires the matching backend release. No call signature changed, and no code change is
+necessary for an existing integration.
+
+- `account.getBalance()`: for an account that settles in USDL, `usdc` is now the USDL cash
+  the account can spend. Before, it was the USDC in the wallet, which is 0 for these accounts.
+- `AccountBalance` has four new optional fields, present only for USDL accounts: `lusdc`,
+  `usdcPendingConversion`, `settlementAsset` and `settlementAssetId`.
+- USDC accounts get the same response as before.
+- `POST /orders` answers `409 account_migration_in_progress` with `Retry-After: 30` while the
+  account moves to USDL (less than a minute). Retry the same request after that time.
+
 ## 0.12.0
 
 ### Current pools for USDC accounts, market quote (ENG-10967)
