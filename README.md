@@ -46,7 +46,7 @@ const { orderbook } = await lofty.properties.getOrderBook('prop_123');
 console.log('Best bid:', orderbook.bids[0]?.price);
 console.log('Best ask:', orderbook.asks[0]?.price);
 
-// Check your USDC balance
+// Check your cash balance. `usdc` is the cash you can spend, also for an account that settles in USDL.
 const { usdc } = await lofty.account.getBalance();
 console.log(`Available: $${usdc.toFixed(2)} USDC`);
 
