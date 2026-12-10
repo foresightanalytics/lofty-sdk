@@ -46,9 +46,9 @@ const { orderbook } = await lofty.properties.getOrderBook('prop_123');
 console.log('Best bid:', orderbook.bids[0]?.price);
 console.log('Best ask:', orderbook.asks[0]?.price);
 
-// Check your USDC balance
+// Check your USD balance. `usdc` is the cash you can spend, also for an account that settles in USDL.
 const { usdc } = await lofty.account.getBalance();
-console.log(`Available: $${usdc.toFixed(2)} USDC`);
+console.log(`Available: $${usdc.toFixed(2)}`);
 
 // Place a limit buy order
 const { orderId } = await lofty.orders.create({
@@ -126,13 +126,21 @@ const { orderbook } = await lofty.properties.getOrderBook('prop_123');
 // orderbook.asks — sorted best-to-worst (lowest price first)
 ```
 
-#### `.getTrades(propertyId)`
+#### `.getTrades(propertyId, params?)`
 
-Get recent trades and market summary.
+Get the trade history and market summary.
 
 ```typescript
 const { recentTrades, bestBid, bestAsk } = await lofty.properties.getTrades('prop_123');
+
+// Only the trades of one market
+const usdl = await lofty.properties.getTrades('prop_123', { settlementCurrency: 'LUSDC' });
 ```
+
+`recentTrades` is the full history of the property. Each trade has `settlementCurrency`:
+`'USDC'` for the market from before USDL (every older trade), `'LUSDC'` for USDL.
+`totalInvestors` is counted from the full history. `bestBid`, `bestAsk` and the availability
+numbers are those of your account's own order book.
 
 ---
 
@@ -562,7 +570,12 @@ const { usdc, algo, rentBalance, giftBalance } = await lofty.account.getBalance(
 
 | Field | Description |
 |-------|-------------|
-| `usdc` | Available USDC (USD) |
+| `usdc` | Your USD balance: the cash you can spend on orders. The field name is from before USDL. |
+| `settlementCurrency` | The asset of `usdc`: `'USDC'`, or `'LUSDC'` (USDL) |
+| `lusdc` | USDL accounts only: the same value as `usdc` |
+| `usdcPendingConversion` | USDL accounts only: USDC in the wallet that waits for conversion to USDL |
+| `settlementAsset` | USDL accounts only: `'LUSDC'`. Earlier name of `settlementCurrency` |
+| `settlementAssetId` | USDL accounts only: the asset ID of USDL |
 | `algo` | Available ALGO |
 | `rentBalance` | Accumulated rental income (USD) |
 | `giftBalance` | Gift certificate balance (USD) |
@@ -577,6 +590,27 @@ for (const p of positions) {
   console.log(`${p.propertyId}: ${p.currentTokens} tokens owned`);
 }
 ```
+
+#### `.getTrades(params?)`
+
+Your completed trades, newest first.
+
+```typescript
+const { trades } = await lofty.account.getTrades({ propertyId: 'prop_123', limit: 50 });
+
+// Confirm a market order: it can fill in a pool, so ask for pool swaps too
+const all = await lofty.account.getTrades({ venue: 'all' });
+```
+
+| Field | Description |
+|-------|-------------|
+| `venue` | `'book'` (order-book fill) or `'pool'` (pool swap) |
+| `settlementCurrency` | The market of the trade: `'USDC'`, or `'LUSDC'` (USDL) |
+| `orderId` | Order-book fills: your own order. `null` for a pool swap |
+| `price` | USD per token. For a pool swap the pool's fees are inside this price |
+
+`venue` option: `'book'` (default), `'pool'` or `'all'`. Pool swaps are a larger read on the
+server. Ask for them when you need them, not on every poll.
 
 #### `.getLpRewards(params?)`
 
@@ -994,6 +1028,8 @@ Check `error.code` on `LoftyError` for these:
 | `slippage_exceeded` | 400 / 409 | `409`: the route at order time is worse than `limitTotal`. `400`: the route cannot keep `maxSlippageBps`, or a swap is past its `minUsdcAmount` |
 | `insufficient_liquidity` | 409 | The order book and the pool together cannot fill the market order quantity |
 | `account_migration_in_progress` / `settlement_paused` | 409 | The account cannot start new trades right now; retry later |
+| `withdrawal_in_progress` | 409 | Another withdrawal of this account runs now; retry in some seconds |
+| `withdrawal_pending` | 409 | USDL accounts: the previous withdrawal is still processing; send the new one when it is complete |
 | `pool_unavailable` | 503 | The pool refused the trade before it started; nothing executed and the same idempotency key can be used again |
 | `insufficient_book_liquidity` / `no_book_liquidity` | 409 | The order book can't cover the requested size; the message says how much can fill |
 | `order_in_progress` | 409 | Another order for this property is mid-flight; retry shortly |

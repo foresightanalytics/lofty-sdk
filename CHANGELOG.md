@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.13.0
+
+### USDL: one field for the settlement asset, full trade history
+
+Requires the matching backend release. Every response change is an added optional field. One
+type change can need an edit in TypeScript code: see "Trade types" below.
+
+- **`settlementCurrency`** (`'USDC'` or `'LUSDC'`, the protocol name of USDL, your Lofty USD
+  balance) is now on every response that has an asset: `account.getBalance()`,
+  `properties.getOrderBook()`, orders, property trades, account trades, `amm.getQuote()`, LP reward
+  programs and rewards, and deposit addresses. New exported type: `SettlementCurrency`.
+  - `settlementAsset` (balance) and `settlementTokenSymbol` (deposit addresses) stay and hold the
+    same value. Prefer `settlementCurrency`.
+  - `paymentCurrency` on an order or a trade is a funding detail (`'usdc'`, `'lusdc'`, `'any'`,
+    `'usd'`). Do not use it to identify the market.
+  - Field names with `usdc` in them (`usdc`, `usdcAmount`, `usdcPerToken`, ...) are from before
+    USDL. They hold USD amounts in the `settlementCurrency` of the response.
+- **`account.getBalance()`**: `usdc` is your USD balance, the cash you can spend on orders.
+- **`properties.getTrades()`** returns the full trade history of the property again, in both
+  markets, and `totalInvestors` is counted from it. A USDL account got an empty list before.
+  Each trade has `settlementCurrency`. New optional second argument:
+  `{ settlementCurrency: 'USDC' | 'LUSDC' }` for the trades of one market.
+- **`account.getTrades()`**: each trade has `settlementCurrency`, `venue` (`'book'` or `'pool'`)
+  and, for an order-book fill, `orderId` (your own order). New option `venue`: `'book'`
+  (default, as before), `'pool'` or `'all'`. A market order can fill in a pool, so confirm one
+  with `venue: 'all'`.
+- A second USDL withdrawal while one is still processing answers `409 withdrawal_pending`
+  (it was 400). `withdrawal_in_progress` and `withdrawal_pending` are now known error codes.
+
+### Trade types
+
+`Trade` and `GetTradesResponse` were declared two times and TypeScript merged them, so both
+`properties.getTrades()` and `account.getTrades()` promised fields of the other. Now:
+
+- `properties.getTrades()` returns `GetPropertyTradesResponse` with `PropertyTrade[]`.
+- `account.getTrades()` returns `GetAccountTradesResponse` with `AccountTrade[]`.
+- `Trade` and `GetTradesResponse` stay as deprecated names of the two account types.
+
+Code that read a field that never existed at run time (for example `tradeId` on a property
+trade) now fails to compile. No run-time behavior changed.
+
+## 0.12.1
+
+### Balance for USDL accounts
+
+Requires the matching backend release. No call signature changed, and no code change is
+necessary for an existing integration.
+
+- `account.getBalance()`: for an account that settles in USDL, `usdc` is now the USDL cash
+  the account can spend. Before, it was the USDC in the wallet, which is 0 for these accounts.
+- `AccountBalance` has four new optional fields, present only for USDL accounts: `lusdc`,
+  `usdcPendingConversion`, `settlementAsset` and `settlementAssetId`.
+- USDC accounts get the same response as before.
+- `POST /orders` and `account.withdraw()` answer `409 account_migration_in_progress` with
+  `Retry-After: 30` while the account moves to USDL. The move is short for most accounts and can
+  take up to 20 minutes for an account with a payment or pool operation in progress. The request
+  moved no funds: send it again later with the same idempotency key. The SDK does not retry a 409
+  by itself.
+- Orders and trades of a USDL account have `paymentCurrency: 'lusdc'`.
+- A pool ID from before the current (`pmmVersion: 'v2'`) pools answers `404 pool_not_found` for a
+  USDL account. Get the current pool with `amm.listPools({ propertyId })`.
+
 ## 0.12.0
 
 ### Current pools for USDC accounts, market quote (ENG-10967)

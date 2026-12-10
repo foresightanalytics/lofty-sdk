@@ -5,7 +5,8 @@ import type {
   ListPropertiesResponse,
   GetPropertyResponse,
   GetOrderBookResponse,
-  GetTradesResponse,
+  GetPropertyTradesParams,
+  GetPropertyTradesResponse,
 } from '../types';
 
 export class PropertiesResource {
@@ -58,12 +59,17 @@ export class PropertiesResource {
   }
 
   /**
-   * Get recent trades and market info for a property.
+   * Get the trade history and market info for a property. The history covers both markets
+   * (USDC from before USDL, and USDL); each trade says which in `settlementCurrency`. The
+   * bid, ask and availability are those of your account's own order book.
    *
    * @param propertyId - The Lofty property ID
+   * @param params - `settlementCurrency` to get the trades of one market only
    */
-  async getTrades(propertyId: string): Promise<GetTradesResponse> {
+  async getTrades(propertyId: string, params: GetPropertyTradesParams = {}): Promise<GetPropertyTradesResponse> {
     requirePathParam(propertyId, 'propertyId');
-    return this.client._request<GetTradesResponse>('GET', `/public/v1/properties/${encodeURIComponent(propertyId)}/trades`);
+    return this.client._request<GetPropertyTradesResponse>('GET', `/public/v1/properties/${encodeURIComponent(propertyId)}/trades`, {
+      params: { settlementCurrency: params.settlementCurrency },
+    });
   }
 }

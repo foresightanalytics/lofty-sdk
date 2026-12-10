@@ -27,6 +27,8 @@ export type LoftyErrorCode =
   | 'account_migration_in_progress'
   | 'settlement_paused'
   | 'settlement_changed'
+  | 'withdrawal_in_progress'
+  | 'withdrawal_pending'
   | 'internal_error'
   | (string & {});
 

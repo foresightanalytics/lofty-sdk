@@ -158,26 +158,53 @@ export interface OrderBook {
   asks: OrderBookLevel[];
 }
 
+/**
+ * The asset a trade, an order or an account settles in. `'LUSDC'` is the protocol name of USDL,
+ * the Lofty USD balance. `'USDC'` is the market from before USDL. Both are USD, 1:1.
+ */
+export type SettlementCurrency = 'USDC' | 'LUSDC';
+
 export interface GetOrderBookResponse {
   propertyId: string;
+  /** The order book shown: the one of your account's settlement asset, the only orders you can trade with. */
+  settlementCurrency?: SettlementCurrency;
   orderbook: OrderBook;
 }
 
 // ─── Trades ───────────────────────────────────────────────────────────────────
 
-export interface Trade {
-  [key: string]: unknown;
+/** One completed trade of a property, from `properties.getTrades()`. Anonymous market data. */
+export interface PropertyTrade {
+  type: 'buy' | 'sell' | null;
+  /** `'exchange'` = order book, `'liquidity'` = pool. Other values are primary sales and transfers. */
+  subtype: string | null;
+  /** Price per token in USD. */
+  price: number | null;
+  quantity: number | null;
+  /** Funding detail of the trade. Use `settlementCurrency` to tell the USDC market from the USDL market. */
+  paymentCurrency: string | null;
+  /** The market the trade settled in: `'USDC'` (all trades from before USDL) or `'LUSDC'` (USDL). */
+  settlementCurrency?: SettlementCurrency;
+  blockchainTxnId: string | null;
+  createdAt: number | null;
 }
 
-export interface GetTradesResponse {
+export interface GetPropertyTradesParams {
+  /** Only the trades of one market. Default: the full history, both markets. */
+  settlementCurrency?: SettlementCurrency;
+}
+
+export interface GetPropertyTradesResponse {
   propertyId: string;
-  recentTrades: Trade[];
+  /** The full trade history of the property, in every settlement asset. */
+  recentTrades: PropertyTrade[];
   /** Highest price a holder can sell at right now (best limit bid or the AMM pool's sell price). */
   bestBid: number | null;
   /** Lowest price a buyer pays right now (best limit ask or the AMM pool's buy price). */
   bestAsk: number | null;
   limitTokensAvailable: number;
   marketTokensAvailable: number;
+  /** Accounts that hold one share or more, from the full history. */
   totalInvestors: number;
 }
 
@@ -428,7 +455,10 @@ export interface Order {
   /** REMAINING (unfilled) token count. Same value as `remainingQuantity`. May be fractional. */
   quantity: number;
   status: OrderStatus;
+  /** Funding detail of the order (`'usdc'`, `'lusdc'` or `'any'`). Do not use it to identify the order book. */
   paymentCurrency: string;
+  /** The order book the order is in: `'USDC'` or `'LUSDC'` (USDL). */
+  settlementCurrency?: SettlementCurrency;
   createdAt: number;
   expireAt: number;
 
@@ -502,8 +532,22 @@ export interface ListOrdersResponse {
 
 export interface AccountBalance {
   userId: string;
-  /** Available USDC balance in USD */
+  /**
+   * Your USD balance: the cash the account can spend on orders, in USD. The field name is from
+   * before USDL. For an account that settles in USDL this is its USDL balance, so code that
+   * sizes orders from `usdc` needs no change.
+   */
   usdc: number;
+  /** The asset of `usdc`: `'USDC'` or `'LUSDC'` (USDL). The same name as on orders, trades and quotes. */
+  settlementCurrency?: SettlementCurrency;
+  /** USDL accounts only: the USDL balance in USD (the same amount as `usdc`). */
+  lusdc?: number;
+  /** USDL accounts only: USDC in the wallet that is not converted to USDL yet. It cannot be spent yet. */
+  usdcPendingConversion?: number;
+  /** USDL accounts only: `'LUSDC'`. The earlier name of `settlementCurrency`; prefer that field. */
+  settlementAsset?: 'LUSDC';
+  /** USDL accounts only: the Algorand asset ID of USDL. */
+  settlementAssetId?: number;
   /** Available ALGO balance */
   algo: number;
   /** Accumulated rental income balance in USD */
@@ -675,25 +719,47 @@ export interface GetTradesParams {
   direction?: 'buy' | 'sell';
   /** Max trades to return (default 200, max 500) */
   limit?: number;
+  /**
+   * `'book'` (default): order-book fills. `'pool'`: pool swaps. `'all'`: both. A market order can
+   * fill in a pool, so use `'all'` to confirm one. Pool swaps are a larger read on the server:
+   * ask for them when you need them, not on every poll.
+   */
+  venue?: 'book' | 'pool' | 'all';
 }
 
-export interface Trade {
+/** One of your own completed trades, from `account.getTrades()`: an order-book fill or a pool swap. */
+export interface AccountTrade {
   tradeId: string;
   propertyId: string;
   direction: 'buy' | 'sell';
+  /** Price per token in USD. For a pool swap the pool's fees are a part of this price. */
   price: number;
   /** May be fractional for a property whose `assetDecimals > 0` - do not assume an integer. */
   quantity: number;
   paymentCurrency: string;
+  /** The market the trade settled in: `'USDC'` or `'LUSDC'` (USDL). */
+  settlementCurrency?: SettlementCurrency;
+  /** Where the trade filled: the order book or a pool. A market order can fill in both. */
+  venue?: 'book' | 'pool';
+  /** Order-book fills: your own order of the fill. `null` for a pool swap. */
+  orderId?: string | null;
+  /** Pool swaps only: the pool. */
+  poolId?: string | null;
+  /** 0 for a pool swap: its fees are inside `price`. */
   buyerFeeAmount: number;
   sellerFeeAmount: number;
   blockchainSwapTxnId: string | null;
   createdAt: number;
 }
 
-export interface GetTradesResponse {
-  trades: Trade[];
+export interface GetAccountTradesResponse {
+  trades: AccountTrade[];
 }
+
+/** @deprecated Use `AccountTrade` (`account.getTrades()`) or `PropertyTrade` (`properties.getTrades()`). */
+export type Trade = AccountTrade;
+/** @deprecated Use `GetAccountTradesResponse` or `GetPropertyTradesResponse`. */
+export type GetTradesResponse = GetAccountTradesResponse;
 
 // ─── LP Positions ─────────────────────────────────────────────────────────────
 
@@ -909,6 +975,11 @@ interface AmmQuoteBase {
   slippage: number;
   /** Price impact per token vs reference price (in USDC) */
   priceImpact: number;
+  /**
+   * The asset of every amount in this quote: `'USDC'` or `'LUSDC'` (USDL). The `usdc*` field
+   * names are from before USDL; for a USDL account they hold USDL amounts.
+   */
+  settlementCurrency?: SettlementCurrency;
 }
 
 /** A quote produced by simulating the swap on the on-chain AMM contract. */
@@ -995,8 +1066,10 @@ export type ExecuteSwapResponse = ExecutePoolSwapResponse | ExecuteOrderBookSwap
 export interface LpReward {
   rewardId: string;
   propertyId: string;
-  /** USDC amount earned */
+  /** USD amount earned, paid in `settlementCurrency` */
   amount: number;
+  /** The asset the reward was paid in: `'USDC'` or `'LUSDC'` (USDL). */
+  settlementCurrency?: SettlementCurrency;
   /** Share of the pool this reward represented (0–100) */
   percentOfPool: number;
   /** Unix ms timestamp of the reward period start */
@@ -1029,9 +1102,11 @@ export interface ListLpRewardsResponse {
  */
 export interface LpRewardsProgram {
   propertyId: string;
-  /** Total USDC paid out per day across all liquidity providers. */
+  /** The order book whose orders earn, and the asset the rewards are paid in: `'USDC'` or `'LUSDC'` (USDL). */
+  settlementCurrency?: SettlementCurrency;
+  /** Total USD paid out per day across all liquidity providers, in `settlementCurrency`. */
   dailyRewards: number;
-  /** USDC paid per hourly block (= dailyRewards / blocksPerDay). */
+  /** USD paid per hourly block (= dailyRewards / blocksPerDay). */
   perBlockRewards: number;
   /** Length of a reward block in milliseconds (currently 1 hour). */
   blockDurationMs: number;
@@ -1232,6 +1307,10 @@ export interface GetDepositAddressesResponse {
     chainType: 'algorand';
     address: string;
     tokenSymbol: 'USDC';
+    /** The asset the deposit is credited in: `'USDC'` or `'LUSDC'` (USDL). */
+    settlementCurrency?: SettlementCurrency;
+    /** The earlier name of `settlementCurrency`; prefer that field. */
+    settlementTokenSymbol?: SettlementCurrency;
     note: string;
   };
   depositAddresses: DepositAddressEntry[];

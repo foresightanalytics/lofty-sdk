@@ -10,7 +10,7 @@ import type {
   ListWithdrawalsParams,
   ListWithdrawalsResponse,
   GetTradesParams,
-  GetTradesResponse,
+  GetAccountTradesResponse,
   GetLpPositionsResponse,
   WithdrawParams,
   WithdrawResponse,
@@ -29,7 +29,8 @@ export class AccountResource {
   constructor(private readonly client: LoftyClient) {}
 
   /**
-   * Get your account balances: USDC, ALGO, rental income, and gift certificates.
+   * Get your account balances: cash (USDC, or USDL for a USDL account), ALGO, rental income,
+   * and gift certificates.
    */
   async getBalance(): Promise<AccountBalance> {
     return this.client._request<AccountBalance>('GET', '/public/v1/account/balance');
@@ -50,7 +51,9 @@ export class AccountResource {
   }
 
   /**
-   * Get your executed trade history (completed buys and sells).
+   * Get your executed trade history (completed buys and sells). By default: order-book fills.
+   * Pass `venue: 'all'` to add pool swaps (a market order can fill in a pool). Each trade says
+   * where it filled (`venue`) and in which market (`settlementCurrency`).
    *
    * @example
    * // All trades
@@ -61,13 +64,17 @@ export class AccountResource {
    *
    * // Only sells
    * const { trades } = await lofty.account.getTrades({ direction: 'sell' });
+   *
+   * // Order-book fills and pool swaps (confirm a market order)
+   * const { trades } = await lofty.account.getTrades({ venue: 'all' });
    */
-  async getTrades(params: GetTradesParams = {}): Promise<GetTradesResponse> {
-    return this.client._request<GetTradesResponse>('GET', '/public/v1/account/trades', {
+  async getTrades(params: GetTradesParams = {}): Promise<GetAccountTradesResponse> {
+    return this.client._request<GetAccountTradesResponse>('GET', '/public/v1/account/trades', {
       params: {
         propertyId: params.propertyId,
         direction: params.direction,
         limit: params.limit,
+        venue: params.venue,
       },
     });
   }
