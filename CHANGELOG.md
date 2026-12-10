@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.13.0
+
+### USDL: one field for the settlement asset, full trade history
+
+Requires the matching backend release. Every response change is an added optional field. One
+type change can need an edit in TypeScript code: see "Trade types" below.
+
+- **`settlementCurrency`** (`'USDC'` or `'LUSDC'`, the protocol name of USDL, your Lofty USD
+  balance) is now on every response that has an asset: `account.getBalance()`,
+  `properties.getOrderBook()`, orders, property trades, account trades, `amm.getQuote()`, LP reward
+  programs and rewards, and deposit addresses. New exported type: `SettlementCurrency`.
+  - `settlementAsset` (balance) and `settlementTokenSymbol` (deposit addresses) stay and hold the
+    same value. Prefer `settlementCurrency`.
+  - `paymentCurrency` on an order or a trade is a funding detail (`'usdc'`, `'lusdc'`, `'any'`,
+    `'usd'`). Do not use it to identify the market.
+  - Field names with `usdc` in them (`usdc`, `usdcAmount`, `usdcPerToken`, ...) are from before
+    USDL. They hold USD amounts in the `settlementCurrency` of the response.
+- **`account.getBalance()`**: `usdc` is your USD balance, the cash you can spend on orders.
+- **`properties.getTrades()`** returns the full trade history of the property again, in both
+  markets, and `totalInvestors` is counted from it. A USDL account got an empty list before.
+  Each trade has `settlementCurrency`. New optional second argument:
+  `{ settlementCurrency: 'USDC' | 'LUSDC' }` for the trades of one market.
+- **`account.getTrades()`**: each trade has `settlementCurrency`, `venue` (`'book'` or `'pool'`)
+  and, for an order-book fill, `orderId` (your own order). New option `venue`: `'book'`
+  (default, as before), `'pool'` or `'all'`. A market order can fill in a pool, so confirm one
+  with `venue: 'all'`.
+- A second USDL withdrawal while one is still processing answers `409 withdrawal_pending`
+  (it was 400). `withdrawal_in_progress` and `withdrawal_pending` are now known error codes.
+
+### Trade types
+
+`Trade` and `GetTradesResponse` were declared two times and TypeScript merged them, so both
+`properties.getTrades()` and `account.getTrades()` promised fields of the other. Now:
+
+- `properties.getTrades()` returns `GetPropertyTradesResponse` with `PropertyTrade[]`.
+- `account.getTrades()` returns `GetAccountTradesResponse` with `AccountTrade[]`.
+- `Trade` and `GetTradesResponse` stay as deprecated names of the two account types.
+
+Code that read a field that never existed at run time (for example `tradeId` on a property
+trade) now fails to compile. No run-time behavior changed.
+
 ## 0.12.1
 
 ### Balance for USDL accounts
