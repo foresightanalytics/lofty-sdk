@@ -48,6 +48,13 @@ export class LoftyError extends Error {
   readonly code: LoftyErrorCode;
   readonly field?: string;
   readonly hint?: string;
+  /**
+   * The `Idempotency-Key` the failed write was sent with (yours, or the one the SDK made).
+   * Pass it as the second argument of the same call to send it again without a second effect.
+   * Absent on reads. Also set on timeout and network errors of a write (plain `Error` objects):
+   * read it with `idempotencyKeyOf(err)`.
+   */
+  declare readonly idempotencyKey?: string;
 
   constructor(statusCode: number, body: LoftyErrorBody) {
     super(body.message);
@@ -111,4 +118,22 @@ export class LoftyRateLimitError extends LoftyError {
     this.retryAfter = retryAfter;
     this.resetAt = resetAt;
   }
+}
+
+/**
+ * The `Idempotency-Key` of a failed write, from any error the SDK throws for it: an API error
+ * (`LoftyError`), a timeout or a network error. `undefined` for reads and for other errors.
+ *
+ * @example
+ * try {
+ *   await lofty.orders.create(params);
+ * } catch (err) {
+ *   const key = idempotencyKeyOf(err);
+ *   // timeout: the order may exist. The same key cannot create a second one.
+ *   if (key) await lofty.orders.create(params, key);
+ * }
+ */
+export function idempotencyKeyOf(err: unknown): string | undefined {
+  const key = (err as { idempotencyKey?: unknown } | null | undefined)?.idempotencyKey;
+  return typeof key === 'string' ? key : undefined;
 }

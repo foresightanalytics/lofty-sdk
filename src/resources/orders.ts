@@ -2,6 +2,7 @@ import type { LoftyClient } from '../client';
 import { LoftyError, requirePathParam } from '../errors';
 import { MIN_ORDER_QUANTITY, ORDER_STEP, REFERENCE_WINDOW_CHOICES_DAYS } from '../types';
 import type {
+  Order,
   CreateOrderParams,
   CreateOrderResponse,
   GetMarketQuoteParams,
@@ -290,6 +291,12 @@ export class OrdersResource {
    *
    * // Only active
    * const { orders } = await lofty.orders.list({ propertyId: 'prop_123', status: 'active' });
+   *
+   * // All your open orders, fast also for an account with a long history
+   * const { orders } = await lofty.orders.list({ all: true, status: 'active' });
+   *
+   * // One page of your full history
+   * const { orders, nextCursor } = await lofty.orders.list({ all: true, limit: 500 });
    */
   async list(params: ListOrdersParams): Promise<ListOrdersResponse> {
     if (!params.all && !params.propertyId) {
@@ -302,7 +309,28 @@ export class OrdersResource {
         triggerState: params.triggerState,
         all: params.all ? 'true' : undefined,
         includeMarket: params.includeMarket ? 'true' : undefined,
+        limit: params.limit,
+        cursor: params.cursor,
       },
     });
+  }
+
+  /**
+   * Read all your orders page by page, without one very large response. Yields one order at a
+   * time. The sequence is by property, then by creation time (not newest-first across
+   * properties). Requires the backend release with paged order lists.
+   *
+   * @example
+   * for await (const order of lofty.orders.iterate({ status: 'executed' })) {
+   *   console.log(order.orderId, order.price);
+   * }
+   */
+  async* iterate(params: Omit<ListOrdersParams, 'all' | 'propertyId' | 'cursor' | 'includeMarket'> = {}): AsyncGenerator<Order, void, void> {
+    let cursor: string | undefined;
+    do {
+      const page = await this.list({ ...params, all: true, limit: params.limit ?? 500, cursor });
+      yield* page.orders;
+      cursor = page.nextCursor;
+    } while (cursor);
   }
 }

@@ -4,6 +4,7 @@ import type {
   AccountBalance,
   AddBankAccountParams,
   AddBankAccountResponse,
+  GetPaymentMethodsResponse,
   GetPositionsResponse,
   ListLpRewardsParams,
   ListLpRewardsResponse,
@@ -34,6 +35,18 @@ export class AccountResource {
    */
   async getBalance(): Promise<AccountBalance> {
     return this.client._request<AccountBalance>('GET', '/public/v1/account/balance');
+  }
+
+  /**
+   * List your saved cards. Use a card `id` as `savedPaymentMethodId` of a
+   * `balances_then_card` recurring plan.
+   *
+   * @example
+   * const { paymentMethods } = await lofty.account.getPaymentMethods();
+   * const card = paymentMethods.find((pm) => pm.isDefault) ?? paymentMethods[0];
+   */
+  async getPaymentMethods(): Promise<GetPaymentMethodsResponse> {
+    return this.client._request<GetPaymentMethodsResponse>('GET', '/public/v1/account/payment-methods');
   }
 
   /**

@@ -504,6 +504,30 @@ Available statuses: `active`, `pending`, `executing`, `executed`, `cancelled`, `
 Each listed order also carries a normalized `state` (see below). Pass `triggerState: 'pending'`
 to list only your armed stop/trailing orders.
 
+**All properties, and large accounts.** `list({ all: true })` returns every order of the account
+in one response. With a long history that response is large and slow. Ask for less:
+
+```typescript
+// Your open orders across all properties. The server filters, so this is fast.
+const { orders } = await lofty.orders.list({ all: true, status: 'active' });
+
+// Your full history, one page at a time (limit: 1 to 1000)
+let cursor: string | undefined;
+do {
+  const page = await lofty.orders.list({ all: true, limit: 500, cursor });
+  handle(page.orders);
+  cursor = page.nextCursor;          // absent on the last page
+} while (cursor);
+
+// The same loop, done for you
+for await (const order of lofty.orders.iterate({ status: 'executed' })) { /* ... */ }
+```
+
+The sequence is by property, then by creation time inside a property. It is not newest-first
+across properties. Keep the same filters on each page. `marketOrders` (with `includeMarket`)
+comes with the first page only. `limit`, `cursor` and `iterate()` need the matching backend
+release; an older backend ignores them and returns the full list.
+
 #### Tracking an order to completion
 
 Whatever way you submitted — a book order, or a swap that routed to the book — you get
@@ -561,6 +585,16 @@ await lofty.recurring.cancel(plan.planId);
 ```
 
 ### `lofty.account`
+
+#### `.getPaymentMethods()`
+
+List your saved cards. Use a card `id` as `savedPaymentMethodId` of a `balances_then_card`
+recurring plan.
+
+```typescript
+const { paymentMethods } = await lofty.account.getPaymentMethods();
+// [{ id: 'pm_...', type: 'card', brand: 'visa', last4: '4242', isDefault: true, country: 'US' }]
+```
 
 #### `.getBalance()`
 
@@ -1076,3 +1110,20 @@ const result2 = await lofty.orders.create(params, key); // identical to result
 ```
 
 Keys are deduplicated for 24 hours.
+
+When a write fails, the error tells you the key that call used, also when the SDK made the key.
+This matters most for a timeout: the order may exist, and a new call with a new key can create
+a second one. Send the same call again with the same key:
+
+```typescript
+import { idempotencyKeyOf } from '@loftyaicode/sdk';
+
+try {
+  await lofty.orders.create(params);
+} catch (err) {
+  const key = idempotencyKeyOf(err);   // LoftyError, timeout or network error of a write
+  if (key && isWorthARetry(err)) await lofty.orders.create(params, key);
+}
+```
+
+`LoftyError` also has the key as `err.idempotencyKey`.

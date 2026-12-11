@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0
+
+All changes are additions. Code written for 0.13.0 runs unchanged.
+
+- **`orders.list({ all: true, ... })`: pages and a fast status filter.** New optional `limit`
+  (1 to 1000) and `cursor`; the response has `nextCursor` when more orders exist. With
+  `all: true`, `status` and `triggerState` are now filtered by the server database, so
+  `list({ all: true, status: 'active' })` is fast for an account with a long history. A call
+  with no `limit` and no `cursor` returns the full list, as before. Pages need the matching
+  backend release; an older backend ignores `limit` / `cursor` and returns the full list.
+- **`orders.iterate(params?)`**: an async iterator over all your orders that reads the pages
+  for you.
+- **`account.getPaymentMethods()`**: your saved cards. The recurring-plan docs named this
+  method, but the SDK did not have it. New types: `PaymentMethod`, `GetPaymentMethodsResponse`.
+- **The `Idempotency-Key` of a failed write is on the error.** `err.idempotencyKey` on
+  `LoftyError`, and `idempotencyKeyOf(err)` for any error of a write (also a timeout or a
+  network error). Pass it as the second argument of the same call to send it again without a
+  second order, swap or withdrawal. Before, the key the SDK made was not readable.
+
 ## 0.13.0
 
 ### USDL: one field for the settlement asset, full trade history
