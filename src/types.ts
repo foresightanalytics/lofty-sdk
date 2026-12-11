@@ -425,6 +425,13 @@ export interface ListOrdersParams {
   status?: OrderStatus;
   /** Only trigger orders in this state — e.g. `'pending'` to list your armed stops. */
   triggerState?: TriggerState;
+  /**
+   * With `all: true`: return at most this number of orders (1 to 1000). When more exist, the
+   * response has `nextCursor`. Omit `limit` and `cursor` to get every order in one response.
+   */
+  limit?: number;
+  /** With `all: true`: the `nextCursor` of the previous page. Keep the other filters the same. */
+  cursor?: string;
 }
 
 /**
@@ -525,7 +532,25 @@ export interface GetSwapStatusResponse {
 
 export interface ListOrdersResponse {
   orders: Order[];
+  /** With `includeMarket`. On a paged list: on the first page only. */
   marketOrders?: MarketOrder[];
+  /** Present on a paged list (`limit` / `cursor`) when more orders exist. Pass it as `cursor`. */
+  nextCursor?: string;
+}
+
+/** A saved card of the account. */
+export interface PaymentMethod {
+  /** Card id (`pm_...`). Use it as `savedPaymentMethodId` of a recurring plan. */
+  id: string | null;
+  type: string | null;
+  brand: string | null;
+  last4: string | null;
+  isDefault: boolean;
+  country: string | null;
+}
+
+export interface GetPaymentMethodsResponse {
+  paymentMethods: PaymentMethod[];
 }
 
 // ─── Account ──────────────────────────────────────────────────────────────────

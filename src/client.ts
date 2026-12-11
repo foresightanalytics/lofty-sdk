@@ -117,6 +117,27 @@ export class LoftyClient {
       idempotencyKey?: string;
     } = {},
   ): Promise<T> {
+    try {
+      return await this._send<T>(method, path, opts);
+    } catch (err: unknown) {
+      // Say which Idempotency-Key the failed write used (also the auto-generated one), so the
+      // caller can send the same call again with the same key and not create a second order.
+      if (opts.idempotencyKey && err instanceof Error) {
+        Object.defineProperty(err, 'idempotencyKey', { value: opts.idempotencyKey, enumerable: true, configurable: true, writable: true });
+      }
+      throw err;
+    }
+  }
+
+  private async _send<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    opts: {
+      params?: Record<string, string | number | undefined>;
+      body?: unknown;
+      idempotencyKey?: string;
+    },
+  ): Promise<T> {
     let url: URL;
     try {
       url = new URL(this.baseUrl + path);

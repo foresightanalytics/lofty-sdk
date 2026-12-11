@@ -6,6 +6,7 @@ export {
   LoftyAuthError,
   LoftyTradingDisabledError,
   LoftyRateLimitError,
+  idempotencyKeyOf,
 } from './errors';
 export type { LoftyErrorCode, LoftyErrorBody } from './errors';
 
@@ -70,6 +71,8 @@ export type {
   CancelOrderResponse,
   ListOrdersParams,
   ListOrdersResponse,
+  PaymentMethod,
+  GetPaymentMethodsResponse,
   Order,
   // Recurring investment plans
   RecurringCadence,
