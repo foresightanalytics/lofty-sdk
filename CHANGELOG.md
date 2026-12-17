@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+- Add `lofty.governance` for verified property owners. Discover elections with `list` and `get`. Read `discussion`, `results` and `votingPower`.
+- Add `createMotion`, `second`, `editMotion`, `resubmitMotion`, `withdrawMotion` and `vote`. Motion changes require the reviewed version. Account limits apply across keys.
+- Governance writes require a separate per-key grant. Existing keys retain their trading permissions.
+- Document the [governance HTTP API](https://github.com/foresightanalytics/lofty-sdk#governance-http-api), including request fields and retry rules.
+- Requires the matching public API and API Keys settings release. Release the backend first.
+
 ## 0.14.0
 
 All changes are additions. Code written for 0.13.0 runs unchanged.

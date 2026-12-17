@@ -1,6 +1,6 @@
 # @loftyaicode/sdk
 
-Official TypeScript SDK for the [Lofty](https://lofty.ai) trading API.
+Official TypeScript SDK for [Lofty](https://lofty.ai) trading and property governance.
 
 Monitor LP rewards, view order books, place/cancel limit orders, get price quotes, and execute swaps — all funded from your Lofty USDC wallet.
 
@@ -29,6 +29,9 @@ API keys are managed in your Lofty account dashboard (**Settings → API Keys**)
 Keys look like `lofty_live_...` (production) or `lofty_test_...` (sandbox).
 
 To enable order placement and cancellation, turn on **Trading** for the key. Read-only keys work for market data and account balance without trading enabled.
+
+For property governance, a read-only key can discover elections. To submit any governance action, select **Enable governance** on a live key you created. Trading and governance have independent permissions. Governance starts off on all keys.
+Anyone with a governance-enabled key can file, second and vote without another sign-in. They can also edit, resubmit or permanently withdraw your motions when eligible. Use a separate key for an automated client and disable governance or revoke the key to stop new submissions.
 
 **Keep your API key secret.** Do not commit it to version control or expose it in client-side code.
 
@@ -584,6 +587,185 @@ const { plans } = await lofty.recurring.list();
 await lofty.recurring.cancel(plan.planId);
 ```
 
+### `lofty.governance`
+
+A verified owner can discover motions and elections for properties they currently own, including fractional holdings. The API uses the same pool holdings and voting power rules as the web app. It never returns individual ballots.
+
+#### `.list({ propertyId?, status? } = {})` and `.get({ propertyId, electionId })`
+
+`list` covers active motions and recent outcomes (seven days), newest first. The response also includes `propertyIds` for current holdings, even if those properties have no open votes. Only the proposer can see an unpublished filing. To look up a specific election, pass both IDs to `get`. Times use Unix milliseconds.
+
+```typescript
+const { elections, governanceEnabled } = await lofty.governance.list({ status: 'open' });
+for (const item of elections) {
+  console.log(item.propertyId, item.electionId, item.question, item.votingClosedAt);
+  console.log({ governanceEnabled, hasVoted: item.hasVoted, canVote: item.canVote });
+}
+```
+
+#### `.createMotion(params, idempotencyKey?)`
+
+File a motion for review. The response includes `propertyId`, `electionId` and `status: 'pending_approval'`.
+Lofty reviews every new motion before other owners see it. Approval starts a **24-hour seconding window**. Another eligible owner must second the motion in time. Otherwise the motion expires. A valid second starts 48 hours of discussion, followed by 72 hours of voting. An urgent motion still needs a second. Urgent motions have 24 hours each for discussion and voting. Use the returned deadlines, since the scheduler controls transitions.
+The SDK cannot declare urgency, change a deadline, moderate a motion or send owner notifications.
+
+```typescript
+// Use a propertyId the owner selected from list().propertyIds.
+// Save a distinct key for each decision before sending it.
+const filing = await lofty.governance.createMotion({
+  propertyId,
+  name: 'Roof repair',
+  description: 'Use up to $1,500 from the reserve to repair the leak above unit 2.',
+  question: 'Should the property accept the roof repair quote?',
+  type: 'MultipleChoice',
+  // The SDK supplies ['Yes', 'No'].
+}, filingKey);
+```
+
+The default `MultipleChoice` motion always offers `Yes` and `No`.
+For `type: 'Ranking'`, supply `choices` with `'No change'` first and one to nine other distinct choices.
+For example, use `choices: ['No change', 'Repair the roof', 'Replace the roof']`.
+Each choice can contain up to 600 characters. The title (`name`) and question must each fit on one line without angle brackets. Limits are 200 characters for the title, 500 for the question and 5,000 for the description.
+
+#### `.second(motion, idempotencyKey?)`
+
+Use `list({ status: 'awaiting_second' })` to find motions. Read the motion with `get`. A second starts discussion and casts **no ballot**. The proposer and accounts that the linked-account rule excludes cannot second the motion.
+
+```typescript
+const { election } = await lofty.governance.get({ propertyId, electionId });
+const ref = { propertyId, electionId, motionVersion: election.motionVersion };
+if (election.canSecond && ownerConfirmedSecond) {
+  const receipt = await lofty.governance.second(ref, secondKey);
+  console.log(receipt.discussionClosedAt);
+}
+```
+
+Use the `motionVersion` from the motion the owner reviewed for **second, edit, resubmit and withdraw**. After a change, read the new version and ask the owner to review it again. Do not automatically second revised wording.
+
+#### `.editMotion(params, key?)`, `.resubmitMotion(params, key?)` and `.withdrawMotion(ref, key?)`
+
+Only the proposer can use these methods. Check `canEdit`, `canResubmit` or `canWithdraw` on the latest `get` response. Account and motion eligibility follow the web app's rollout. The API checks the limits again at submission.
+
+- To edit before voting, pass the reference and the full replacement motion. A public edit returns to filing review, removes the old second and restarts the process.
+- To correct a motion, read `correctionReason` and pass the reference and the full corrected motion. A private filing returns to review. A previously published correction requires a fresh second.
+- To withdraw, pass only the reference. Withdrawal permanently closes the motion as `rejected` and keeps the filing cooldown in place.
+
+```typescript
+// Use a fresh reference for each separate decision.
+const replacement = {
+  ...ref, name: 'Roof repair',
+  description: 'Limit the repair to $1,200 from the reserve.',
+  question: 'Should the property accept the revised quote?',
+};
+if (election.canResubmit && ownerConfirmedCorrection) {
+  await lofty.governance.resubmitMotion(replacement, correctionKey);
+} else if (election.canEdit && ownerConfirmedEdit) {
+  await lofty.governance.editMotion(replacement, editKey);
+} else if (election.canWithdraw && ownerConfirmedWithdrawal) {
+  await lofty.governance.withdrawMotion(ref, withdrawalKey);
+}
+```
+
+#### `.discussion({ propertyId, electionId, cursor? })`, `.results({ propertyId, cursor? })` and `.votingPower({ propertyId })`
+
+- When `hasDiscussion` is true, `discussion` reads visible Community comments and replies. Each comment includes its text, ID, parent ID, creation time and `isMine`. The API omits profiles and attachments. Post comments in Community.
+- `results` returns completed elections, newest first, including those older than seven days. The `result` field includes final totals, ranked rounds when available, the voting rule, threshold and publication details. A pending result can be `null`.
+- `votingPower` returns current shares and voting weight for a property even between votes. The final tally uses holdings at the voting cutoff.
+
+Discussion and results pages contain up to 20 items. Pass `nextCursor` as `cursor` with the same account and query until it returns `null`. Filtering can leave a page empty. Cursors expire after 15 minutes. Restart without a cursor on `invalid_cursor`.
+
+```typescript
+const { userVotingPower, governanceRule } = await lofty.governance.votingPower({ propertyId });
+const { results } = await lofty.governance.results({ propertyId });
+const { comments, nextCursor } = await lofty.governance.discussion({ propertyId, electionId });
+```
+
+#### `.vote({ propertyId, electionId, vote }, idempotencyKey?)`
+
+Read the full motion before selecting a choice. Use one exact choice string for `MultipleChoice`. For `Ranking`, send an array with every choice exactly once, most preferred first.
+
+```typescript
+// Use the two IDs of the election the owner selected.
+const { election } = await lofty.governance.get({ propertyId, electionId });
+console.log(election.description, election.choices);
+
+// Supply the owner's choice or ranking after review.
+if (election.canVote) {
+  const receipt = await lofty.governance.vote({ propertyId, electionId, vote: ownerChoice }, ballotKey);
+  console.log(receipt.voteTime, receipt.votePower);
+}
+```
+
+The server checks eligibility again at submission. It calculates vote power and recalculates it at the election cutoff.
+The SDK can only cast a first ballot. To change a vote, use the web app while voting remains open.
+Disabling governance blocks future writes and leaves earlier motions and ballots in place.
+
+| Limit | Scope |
+|---|---|
+| 12 read requests and 10 write attempts per minute | Across all keys on one account, including retries, in addition to normal API limits |
+| 3 successful SDK filings per rolling 24 hours | Across all properties and keys on one account |
+| 1 filing per property per 24 hours | Shared with ordinary web filings for that account |
+| 5 successful SDK seconds per rolling 24 hours | Across all properties and keys on one account |
+| 2 edits and 2 correction resubmissions via SDK | Separate lifetime limits per motion across all keys |
+| 1 permanent withdrawal | Per motion |
+| 1 SDK ballot | Per account per election, only if no ballot already exists |
+
+Test keys and partner-issued keys cannot submit governance actions. A missing grant returns `governance_disabled`.
+On `429`, wait for `LoftyRateLimitError.retryAfter` seconds. On `already_voted`, `election_not_open` or `governance_changed`, refresh the election.
+The `motion_edit_limit` and `motion_resubmit_limit` errors are permanent for that motion in the SDK. Review any further changes in the web app.
+Reuse the same idempotency key and input for a retry. After a timeout or `idempotency_in_progress`, check `list` or `get` before taking further action.
+
+#### Governance HTTP API
+
+For direct HTTP calls, use `https://api.lofty.ai/public/v1/account/governance`.
+Send `Authorization: Bearer <api-key>` with every call. Read access requires a verified account and current ownership of the property. Writes also require a live key you created with **Governance** enabled in **Settings → API Keys**.
+
+| SDK method | HTTP method | Inputs |
+|---|---|---|
+| `list` | GET | Optional `propertyId` and `status` query parameters |
+| `get` | GET | `propertyId` and `electionId` query parameters |
+| `discussion` | GET | `view=discussion`, `propertyId`, `electionId` and optional `cursor` |
+| `results` | GET | `view=results`, `propertyId` and optional `cursor` |
+| `votingPower` | GET | `view=voting_power` and `propertyId` |
+| `createMotion` | POST | `action: "create_motion"`, `propertyId` and filing fields |
+| `second` | POST | `action: "second"` and the reviewed motion reference |
+| `editMotion` | POST | `action: "edit"`, the reviewed motion reference and replacement filing fields |
+| `resubmitMotion` | POST | `action: "resubmit"`, the reviewed motion reference and corrected filing fields |
+| `withdrawMotion` | POST | `action: "withdraw"` and the reviewed motion reference |
+| `vote` | POST | `action: "vote"`, `propertyId`, `electionId` and `vote` |
+
+The filing fields are `name`, `description`, `question`, `choices` and optional `type`. Send `choices` explicitly in HTTP requests, including `["Yes", "No"]` for a standard motion. A reviewed motion reference contains `propertyId`, `electionId` and `motionVersion` from the election detail response.
+
+For example, list motions on an owned property that still need a second.
+
+```bash
+curl --get 'https://api.lofty.ai/public/v1/account/governance' \
+  --header "Authorization: Bearer $LOFTY_API_KEY" \
+  --data-urlencode "propertyId=$PROPERTY_ID" \
+  --data-urlencode 'status=awaiting_second'
+```
+
+Fetch the election detail with its `propertyId` and `electionId`. After the owner reviews it, store those IDs and the returned `motionVersion` in the variables below.
+
+```bash
+curl --request POST 'https://api.lofty.ai/public/v1/account/governance' \
+  --header "Authorization: Bearer $LOFTY_API_KEY" \
+  --header 'Content-Type: application/json' \
+  --header "Idempotency-Key: $SECOND_REQUEST_ID" \
+  --data-binary @- <<JSON
+{
+  "action": "second",
+  "propertyId": "$PROPERTY_ID",
+  "electionId": "$ELECTION_ID",
+  "motionVersion": "$MOTION_VERSION"
+}
+JSON
+```
+
+Send an `Idempotency-Key` header on every POST. Generate a UUID for each new decision and reuse it with the same body for retries. On `409 governance_changed`, fetch the current election and review it before making a new decision. On `429`, wait for the number of seconds in `Retry-After`.
+
+---
+
 ### `lofty.account`
 
 #### `.getPaymentMethods()`
@@ -1085,6 +1267,7 @@ Per API key, fixed one-minute window:
 Writes and quotes are **additionally** capped at **60 / minute per account** across all of
 your keys, so extra keys can't multiply your throughput. Need more reads or writes? Contact
 support to raise your key's override. The quote limit has no override.
+[Governance](#loftygovernance) has lower account limits that key overrides cannot raise.
 
 Rate limit headers are returned on every response:
 

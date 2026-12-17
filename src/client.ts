@@ -7,6 +7,7 @@ import { AmmResource } from './resources/amm';
 import { LpRewardsResource } from './resources/lpRewards';
 import { PropertyManagersResource } from './resources/propertyManagers';
 import { UsersResource } from './resources/users';
+import { GovernanceResource } from './resources/governance';
 import type { GetOrderResponse, GetSwapStatusResponse } from './types';
 
 export interface LoftyClientOptions {
@@ -31,6 +32,8 @@ export class LoftyClient {
   readonly recurring: RecurringResource;
   /** Account balance, token positions, and LP reward history. */
   readonly account: AccountResource;
+  /** Discover elections, file motions for review and vote on properties you own. */
+  readonly governance: GovernanceResource;
   /** AMM pool info, price quotes, and swap execution. */
   readonly amm: AmmResource;
   /** Discover LP-rewards programs, read farming terms, and track your payouts. */
@@ -69,6 +72,7 @@ export class LoftyClient {
     this.orders = new OrdersResource(this);
     this.recurring = new RecurringResource(this);
     this.account = new AccountResource(this);
+    this.governance = new GovernanceResource(this);
     this.amm = new AmmResource(this);
     this.lpRewards = new LpRewardsResource(this);
     this.users = new UsersResource(this);

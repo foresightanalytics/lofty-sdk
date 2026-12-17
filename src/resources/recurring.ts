@@ -1,4 +1,5 @@
 import type { LoftyClient } from '../client';
+import { generateIdempotencyKey } from '../idempotency';
 import { LoftyError, requirePathParam } from '../errors';
 import type {
   CancelRecurringPlanResponse,
@@ -6,13 +7,6 @@ import type {
   CreateRecurringPlanResponse,
   ListRecurringPlansResponse,
 } from '../types';
-
-const generateIdempotencyKey = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-};
 
 /**
  * Recurring investment plans — fractional properties only.
