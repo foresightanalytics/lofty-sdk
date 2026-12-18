@@ -1389,3 +1389,166 @@ export interface RevokeUserApiKeyResponse {
   keyId: string;
   revoked: boolean;
 }
+
+// ─── Property governance ─────────────────────────────────────────────────────
+
+export type GovernanceStatus =
+  | 'pending' | 'comment' | 'pending_approval' | 'returned_for_correction' | 'awaiting_second'
+  | 'discussion' | 'final_review' | 'open' | 'closed' | 'done' | 'rejected';
+export type GovernanceElectionType = 'MultipleChoice' | 'Ranking';
+
+export interface GovernanceElectionRef {
+  propertyId: string;
+  electionId: string;
+}
+
+export interface MotionRef extends GovernanceElectionRef {
+  /** Pass back the version you read. A change requires a new review. */
+  motionVersion: string;
+}
+
+export interface GovernanceElectionSummary extends MotionRef {
+  secondClosedAt: number | null;
+  secondedAt: number | null;
+  discussionOpenedAt: number | null;
+  discussionClosedAt: number | null;
+  hasDiscussion: boolean;
+  canSecond: boolean;
+  canResubmit: boolean;
+  name: string;
+  question: string;
+  type: GovernanceElectionType;
+  status: GovernanceStatus;
+  urgent: boolean;
+  isProposer: boolean;
+  /** Unix milliseconds, null until the voting window is set. */
+  votingOpenedAt: number | null;
+  votingClosedAt: number | null;
+  hasVoted: boolean;
+  /** Current key permission and eligibility. The server checks again on submission. */
+  canVote: boolean;
+}
+
+export type GovernanceRule = 'standard_turnout' | 'scaled_co_owner';
+
+export interface VotingPowerResponse {
+  propertyId: string;
+  shares: number;
+  /** Current weight in shares or percentage points. The final tally uses holdings at cutoff. */
+  userVotingPower: number;
+  governanceRule: GovernanceRule;
+  threshold: number;
+}
+
+export interface GovernanceResult {
+  status: 'won' | 'no_consensus' | 'no_votes';
+  mostPopularChoice?: string;
+  finalVotes: Record<string, number>;
+  rounds?: { votes: Record<string, number>; eliminated: string[] }[];
+  threshold: number;
+  governanceRule: GovernanceRule;
+  resultCalculationBasis: 'turnout_percentage' | 'absolute_property_percentage';
+  publishedAt: number | null;
+  transactionId: string | null;
+  blockchainUrl: string | null;
+}
+
+export interface GovernanceElection extends GovernanceElectionSummary, VotingPowerResponse {
+  canEdit: boolean;
+  canWithdraw: boolean;
+  /** Only the proposer sees the reviewer's request for corrections. */
+  correctionReason?: string;
+  description: string;
+  /** Exact values to use when voting. */
+  choices: string[];
+  result: GovernanceResult | null;
+}
+
+export interface GovernanceDiscussionResponse extends GovernanceElectionRef {
+  comments: {
+    commentId: string;
+    parentId: string | null;
+    text: string;
+    createdAt: number;
+    isMine: boolean;
+  }[];
+  nextCursor: string | null;
+}
+
+export interface GovernanceResultsResponse {
+  results: (GovernanceElectionRef & {
+    name: string;
+    question: string;
+    type: GovernanceElectionType;
+    choices: string[];
+    votingClosedAt: number;
+    result: GovernanceResult | null;
+  })[];
+  nextCursor: string | null;
+}
+
+export interface ListElectionsParams {
+  propertyId?: string;
+  status?: GovernanceStatus;
+}
+
+export interface ListElectionsResponse {
+  /** Whether the current key can submit governance actions. */
+  governanceEnabled: boolean;
+  /** Currently owned properties in scope, including properties without elections. */
+  propertyIds: string[];
+  elections: GovernanceElectionSummary[];
+}
+
+export interface GetElectionResponse {
+  election: GovernanceElection;
+}
+
+export type CreateMotionParams = {
+  propertyId: string;
+  name: string;
+  description: string;
+  question: string;
+} & (
+  | { type?: 'MultipleChoice'; choices?: readonly ['Yes', 'No'] }
+  | {
+      type: 'Ranking';
+      /** Include "No change" first, then one to nine distinct alternatives. */
+      choices: readonly string[];
+    }
+);
+
+/** Supply the full replacement text and choices, plus the current version. */
+export type ReviseMotionParams = MotionRef & CreateMotionParams;
+
+export interface SecondMotionResponse extends GovernanceElectionRef {
+  status: 'discussion';
+  discussionOpenedAt: number;
+  discussionClosedAt: number;
+}
+
+export type ReviseMotionResponse = GovernanceElectionRef & (
+  | { status: 'pending_approval'; contentEditedAt?: number }
+  | { status: 'awaiting_second'; secondClosedAt: number }
+);
+
+export interface WithdrawMotionResponse extends GovernanceElectionRef {
+  status: 'rejected';
+  withdrawnAt: number;
+}
+
+export interface CreateMotionResponse extends GovernanceElectionRef {
+  status: 'pending_approval';
+}
+
+export interface CastVoteParams extends GovernanceElectionRef {
+  /** One exact choice, or all choices in order of preference for Ranking. */
+  vote: string | readonly string[];
+}
+
+export interface CastVoteResponse extends GovernanceElectionRef {
+  /** Unix milliseconds. */
+  voteTime: number;
+  /** At submission. Governance recalculates voting power at the election cutoff. */
+  votePower: number;
+}

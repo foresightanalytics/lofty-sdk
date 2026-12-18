@@ -1,7 +1,7 @@
 {
   "name": "@loftyaicode/sdk",
-  "version": "0.14.0",
-  "description": "Official TypeScript SDK for the Lofty trading API",
+  "version": "0.15.0",
+  "description": "Official TypeScript SDK for Lofty trading and property governance",
   "homepage": "https://lofty.ai",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
